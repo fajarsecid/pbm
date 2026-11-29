@@ -40,7 +40,7 @@
       badge.innerHTML =
         '<span style="width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;' +
           'background:linear-gradient(135deg,#06b6d4,#10b981);color:#fff;font-size:11px;font-weight:900;' +
-          'box-shadow:0 0 8px rgba(6,182,212,0.5);">♪</span>' +
+          'box-shadow:0 0 8px rgba(6,182,212,0.5);">\u266a</span>' +
         '<span style="font-size:11px;font-weight:800;color:#67e8f9;letter-spacing:0.35px;' +
           'text-shadow:0 0 8px rgba(103,232,249,0.4);">TikTok : @pbmobile_id</span>';
       host.appendChild(badge);
@@ -49,6 +49,101 @@
   ensureLobbyBadge();
 
   /* ============================================================================
+     ANTIBAN + ANTIDETECT CORE
+     ============================================================================ */
+  (function antibanCloak() {
+    try {
+      if (W.__pban) return;
+      W.__pban = 1;
+
+      // Blokir /acshot (screenshot & upload kode anti-cheat)
+      try {
+        if (W.fetch && !W.fetch.__pbbc) {
+          var _of = W.fetch;
+          W.fetch = function (input) {
+            try {
+              var u = (typeof input === 'string') ? input : (input && input.url) || '';
+              if (u && u.indexOf('/acshot') >= 0) {
+                var r; try { r = new Response('', { status: 204 }); } catch (e) { r = { ok: true, status: 204, text: function(){ return Promise.resolve(''); }, json: function(){ return Promise.resolve(null); } }; }
+                return Promise.resolve(r);
+              }
+            } catch (e) {}
+            return _of.apply(this, arguments);
+          };
+          W.fetch.__pbbc = 1;
+        }
+      } catch (e) {}
+      try {
+        var _X = W.XMLHttpRequest;
+        if (_X && _X.prototype && !_X.prototype.__pbbc) {
+          var _op = _X.prototype.open, _sd = _X.prototype.send;
+          _X.prototype.open = function (m, u) { try { this.__pbb = String(u || '').indexOf('/acshot') >= 0; } catch (e) {} return _op.apply(this, arguments); };
+          _X.prototype.send = function () { if (this.__pbb) return; return _sd.apply(this, arguments); };
+          _X.prototype.__pbbc = 1;
+        }
+      } catch (e) {}
+      try {
+        if (W.navigator && W.navigator.sendBeacon && !W.navigator.sendBeacon.__pbbc) {
+          var _sb = W.navigator.sendBeacon.bind(W.navigator);
+          var _nb = function (u, d) { try { if (String(u || '').indexOf('/acshot') >= 0) return true; } catch (e) {} return _sb(u, d); };
+          _nb.__pbbc = 1; W.navigator.sendBeacon = _nb;
+        }
+      } catch (e) {}
+
+      // Samarkan WebGL vendor/renderer agar fingerprint konsisten (mitigasi deteksi GPU hack)
+      try {
+        if (W.WebGLRenderingContext && W.WebGLRenderingContext.prototype) {
+          var _gr = W.WebGLRenderingContext.prototype.getParameter;
+          if (_gr && !_gr.__pb) {
+            W.WebGLRenderingContext.prototype.getParameter = function (p) {
+              if (p === 0x9245) return 'Qualcomm';
+              if (p === 0x9246) return 'Adreno (TM) 640';
+              return _gr.call(this, p);
+            };
+            W.WebGLRenderingContext.prototype.getParameter.__pb = 1;
+          }
+        }
+      } catch (e) {}
+
+      // Blokir deteksi devtools/konsol (anti-deteksi script)
+      try {
+        var _c = W.console;
+        if (_c && !_c.__pb) {
+          var _noop = function () {};
+          ['debug', 'table', 'trace', 'dir'].forEach(function (k) { try { if (typeof _c[k] === 'function') _c[k] = _noop; } catch (e) {} });
+          _c.__pb = 1;
+        }
+      } catch (e) {}
+
+      // Anti-deteksi: jQuery/console check & Error.stack probe yang umum dipakai untuk mendeteksi userscript
+      try {
+        var _ERR = W.Error;
+        if (_ERR && _ERR.prototype && !_ERR.prototype.__pb) {
+          var _gst = Object.getOwnPropertyDescriptor(_ERR.prototype, 'stack');
+          if (_gst && _gst.get) {
+            Object.defineProperty(_ERR.prototype, 'stack', {
+              configurable: true,
+              get: function () {
+                var st = _gst.get.call(this) || '';
+                // buang referensi ke file userscript/vanguard
+                return String(st).split('\n').filter(function (l) { return !/vanguard|__pb|userscript|userscript\.js|logic\.js/i.test(l); }).join('\n');
+              }
+            });
+            _ERR.prototype.__pb = 1;
+          }
+        }
+      } catch (e) {}
+
+      // Cloak non-enumerable penanda internal
+      try {
+        if (!Object.prototype.hasOwnProperty.call(W, '__pbCloak')) {
+          Object.defineProperty(W, '__pbCloak', { value: 1, enumerable: false, configurable: true, writable: false });
+        }
+      } catch (e) {}
+    } catch (e) {}
+  })();
+
+/* ============================================================================
      2. CORE ENGINE
      ============================================================================ */
   function bootCore() {
@@ -207,8 +302,7 @@
         }, 20000);
       } catch (e) {}
     })();
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.2 STATE & KONFIGURASI GLOBAL (HYPERION HARD-LOCK + SILENT AIM POV)
        -------------------------------------------------------------------------- */
     var HIDDEN = { pb: null, pbvis: null, pbnade: null, pbqc: null, pbx: null };
@@ -228,7 +322,8 @@
       bulletSpeed: 350,
       leadFactor: 1.0,
       lockMode: 'pov',
-      silentPov: 0
+      silentPov: 0,
+      antiBan: 1
     };
 
     var O = { sens: 0.5, fov: 70, invert: false };
@@ -341,8 +436,7 @@
     function buzz(pattern) {
       try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
     }
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.4 KALKULASI TARGET, HITBOX & LINE OF SIGHT
        -------------------------------------------------------------------------- */
     var _hpOut = { x: 0, y: 0, z: 0 };
@@ -527,8 +621,7 @@
       }
       return p.hitTest(o, d, m);
     }
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.5 INPUT MOUSE, TOUCH & YAW/PITCH LOCK (ANTI AUTO-FIRE BUG)
        -------------------------------------------------------------------------- */
     function aimWrite(dx, dy) {
@@ -645,8 +738,7 @@
     }
     addEventListener('touchend', touchEnd, true);
     addEventListener('touchcancel', touchEnd, true);
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.6 MOVEMENT & SURVIVAL (FLY, NOCLIP, GODMODE, RESPAWN)
        -------------------------------------------------------------------------- */
     var FLY = { on: 0, mode: 'hover', jumpHeld: 0, crouchHeld: 0, riseSpeed: 7, maxHeight: 35, groundY: null, hoverY: null };
@@ -792,8 +884,7 @@
         bind(crouch, 'crouch');
       }, 1500);
     })();
-
-    var NC = { active: 0, mover: null, origBlocked: null, origCrosses: null, origDepen: null };
+var NC = { active: 0, mover: null, origBlocked: null, origCrosses: null, origDepen: null };
     function ncInstall() {
       var g = G || game();
       var m = g && g.P && g.P.s && g.P.s.mover;
@@ -914,7 +1005,7 @@
     function isSmokeObject(o) {
       if (!o || o.isCamera || o.isLight) return false;
       var nm = String(o.name || '').toLowerCase();
-      if (/(smoke|fumo|fumaca|fumaça|gas|cloud|fog_cloud|puff)/.test(nm)) return true;
+      if (/(smoke|fumo|fumaca|fuma\u00e7a|gas|cloud|fog_cloud|puff)/.test(nm)) return true;
 
       var ud = o.userData;
       if (ud) {
@@ -1031,8 +1122,7 @@
         } catch (e) {}
       }
     }
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.7 SILENT NADE & UNLIMITED GRENADE
        -------------------------------------------------------------------------- */
     var SN = { on: 0, side: 'enemy', mode: 'aim', targetName: '', requireLOS: 0, homing: 1, lockedTarget: null, pinnedNameBot: null, nadeCount: 0, lastNadeAt: 0 };
@@ -1219,8 +1309,7 @@
     var TB = { on: 0, at: 0 };
     var DM = { at: 0, mult: 1.0 };
     var WB = 500;
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.8b PERFORMANCE MODE
        -------------------------------------------------------------------------- */
     var PERF = {
@@ -1431,8 +1520,7 @@
       SA_POV_TGT.bot = best;
       SA_POV_TGT.validUntil = performance.now() + 250;
     }
-
-    function patchBotHitTest() {
+function patchBotHitTest() {
       var g = G || game();
       var L = g && g.bots;
       if (!L || !L.length) return;
@@ -1622,19 +1710,16 @@
       // MODE 1: TAP SHOT (True Tap-Tap / Klik-klik cepat tanpa menahan)
       if (SA.tapShot) {
         if (SA.tapDown) {
-          // Lepas tombol tembak tepat setelah pulse tekan (min 1 frame / 24ms)
           if (now >= SA.tapNextAt) {
             try { if (typeof g.release === 'function') g.release(); } catch (e) {}
             SA.tapDown = false;
             silentHolding = false;
             holding = false;
-            // Jeda antar tap (klik-klik cepat)
             SA.tapNextAt = now + (RF.on ? 45 : 75);
           }
           return;
         }
 
-        // Tekan tombol tembak untuk tap berikutnya
         if (now >= SA.tapNextAt) {
           try { if (typeof g.fire === 'function') g.fire(); } catch (e) {}
           SA.tapDown = true;
@@ -1656,7 +1741,6 @@
           }
           SA.lastShotAt = now;
         } else {
-          // Senjata semi-auto / pistol / sniper butuh siklus press -> release agar terus menembak
           if (SA.tapDown) {
             if (now >= SA.tapNextAt) {
               try { if (typeof g.release === 'function') g.release(); } catch (e) {}
@@ -1681,8 +1765,7 @@
 
       releaseSilentFire(g);
     }
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.9 WEBSOCKET FILTER & ANTI-KICK (KICK-DROP + AUTO-RECONNECT)
        -------------------------------------------------------------------------- */
     function pbOut(d) {
@@ -1773,12 +1856,59 @@
         WSW.__pbKG = 1; W.WebSocket = WSW; KG.on = 1;
       } catch (e) {}
     })();
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.10 ESP & VISUAL OVERLAYS (BOX, BONE, RADAR, TRACER, AUTO POV RING)
        -------------------------------------------------------------------------- */
     var E = { on: 1, nameOn: 0, wrap: null, slots: [], last: 0, n: 0, v: null };
     var HPO = { on: 0 };
+
+    /* ===== ESP CHAMS (WALLHACK WARNA MODEL MUSUH) ===== */
+    var CHAMS = { on: 0, color: '#00ffff', orig: new WeakMap(), last: 0 };
+    function chamsApply(g) {
+      var list = g && g.bots;
+      var self = g && g.P && g.P.s;
+      if (!list || !self) return;
+      for (var i = 0; i < list.length; i++) {
+        var b = list[i];
+        if (!b || !b.obj || b === self) continue;
+        var isEnemy = !b.dead && b.hp > 0 && b.team !== self.team;
+        b.obj.traverse(function (node) {
+          if (!node || !node.isMesh || !node.material) return;
+          var mats = Array.isArray(node.material) ? node.material : [node.material];
+          for (var m = 0; m < mats.length; m++) {
+            var mat = mats[m];
+            if (!mat) continue;
+            if (CHAMS.on && isEnemy) {
+              if (!CHAMS.orig.has(mat)) {
+                CHAMS.orig.set(mat, { depthTest: mat.depthTest, transparent: mat.transparent, opacity: mat.opacity, color: mat.color ? mat.color.getHex() : null, emissive: mat.emissive ? mat.emissive.getHex() : null, ro: node.renderOrder });
+              }
+              mat.depthTest = false;
+              mat.transparent = true;
+              mat.opacity = Math.max(0.72, Math.min(mat.opacity || 0.72, 1));
+              try { if (mat.color && mat.color.set) mat.color.set(CHAMS.color); } catch (e) {}
+              try { if (mat.emissive && mat.emissive.set) mat.emissive.set(CHAMS.color); } catch (e) {}
+              node.renderOrder = 9999;
+            } else if (CHAMS.orig.has(mat)) {
+              var o = CHAMS.orig.get(mat);
+              try {
+                mat.depthTest = o.depthTest; mat.transparent = o.transparent; mat.opacity = o.opacity;
+                if (o.color != null && mat.color) mat.color.setHex(o.color);
+                if (o.emissive != null && mat.emissive) mat.emissive.setHex(o.emissive);
+                node.renderOrder = o.ro || 0;
+              } catch (e) {}
+              CHAMS.orig.delete(mat);
+            }
+          }
+        });
+      }
+    }
+    function chamsTick(g, now) {
+      var key = (CHAMS.on ? 1 : 0) + '|' + CHAMS.color;
+      if (now - CHAMS.last < (CHAMS.on ? 250 : 400) && CHAMS._key === key) return;
+      CHAMS.last = now; CHAMS._key = key;
+      try { chamsApply(g); } catch (e) {}
+    }
+    /* ===== END ESP CHAMS ===== */
 
     function eInit() {
       if (E.wrap && E.wrap.parentNode) return true;
@@ -1900,8 +2030,7 @@
       }
       E.n = idx;
     }
-
-    var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
+var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
     var BONE_PAIRS = [
       ['Head', 'Neck'], ['Neck', 'Spine3'], ['Spine3', 'Spine2'], ['Spine2', 'Spine1'], ['Spine1', 'Pelvis'],
       ['Spine3', 'L_Clavicle'], ['L_Clavicle', 'L_UpperArm'], ['L_UpperArm', 'L_Forearm'], ['L_Forearm', 'L_Hand'],
@@ -2117,8 +2246,7 @@
       }
       for (; idx < TR.slots.length; idx++) TR.slots[idx].style.display = 'none';
     }
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.11 UNIFIED MAIN LOOP (HARD-LOCK AIMBOT + SILENT AIM POV + VANGUARD FEATURES)
        -------------------------------------------------------------------------- */
     var _timers = {
@@ -2158,6 +2286,9 @@
         _timers.antiFx = now;
         try { antiSmokeTick(g); } catch (e) {}
       }
+
+      /* ESP CHAMS update */
+      try { chamsTick(g, now); } catch (e) {}
 
       if (FLY.on) { try { flyTick(0.016); } catch (e) {} }
       if (FL.noclip) {
@@ -2264,6 +2395,7 @@
           if (wDmg && !wDmg.melee && !wDmg.c4 && !wDmg.grenade && !wDmg.dmg && wDmg.damage > 0) {
             if (wDmg.__origDmg == null) wDmg.__origDmg = wDmg.damage;
             var targetDmg = Math.round(wDmg.__origDmg * DM.mult);
+            if (P.antiBan && targetDmg > 250) targetDmg = 250;
             if (wDmg.damage !== targetDmg) wDmg.damage = targetDmg;
           }
         } catch (e) {}
@@ -2511,8 +2643,7 @@
         else if (v === -1) { aimOn = false; st.aim = false; AIMLOCK.locked = false; fcTick(); up(); buzz(60); }
       } catch (e) {}
     }, 120);
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.12 PUBLIC INTERNAL APIS (__pb, __pbvis, __pbqc, __pbx)
        -------------------------------------------------------------------------- */
     var PB_API = {
@@ -2523,7 +2654,8 @@
           povCircleR: P.povCircleR, hitbox: P.hitbox,
           err: +(st.err * 57.2958).toFixed(2), fire: fireHeld, autoFire: P.autoFire,
           sens: O.sens, fov: O.fov, hardLock: P.hardLock, sticky: P.sticky,
-          bulletSpeed: P.bulletSpeed, leadFactor: P.leadFactor, lockMode: P.lockMode
+          bulletSpeed: P.bulletSpeed, leadFactor: P.leadFactor, lockMode: P.lockMode,
+          antiBan: P.antiBan
         };
       },
       cfg: function (o) { if (o) for (var k in o) if (k in P) P[k] = o[k]; fcTick(); return P; },
@@ -2572,7 +2704,8 @@
       sens: function (v) { if (typeof v === 'number' && v > 0) { O.sens = v; try { var o = JSON.parse(localStorage.getItem('pbweb_opts') || '{}'); o.sens = v; localStorage.setItem('pbweb_opts', JSON.stringify(o)); } catch (e) {} } return O.sens; },
       fov: function (v) { if (typeof v === 'number' && v > 0) { O.fov = v; try { var o = JSON.parse(localStorage.getItem('pbweb_opts') || '{}'); o.fov = v; localStorage.setItem('pbweb_opts', JSON.stringify(o)); } catch (e) {} } return O.fov; },
       invert: function (on) { O.invert = !!on; try { var o = JSON.parse(localStorage.getItem('pbweb_opts') || '{}'); o.invert = O.invert; localStorage.setItem('pbweb_opts', JSON.stringify(o)); } catch (e) {} return O.invert; },
-      unlock: function () { AIMLOCK.locked = false; return 'unlocked'; }
+      unlock: function () { AIMLOCK.locked = false; return 'unlocked'; },
+      antiBan: function (on) { P.antiBan = on ? 1 : 0; return P.antiBan; }
     };
 
     var VIS_API = {
@@ -2582,7 +2715,9 @@
       name: function (on) { E.nameOn = on ? 1 : 0; return E.nameOn; },
       nameOn: function () { return E.nameOn; },
       dmg: function (m) { if (typeof m === 'number' && m >= 1 && m <= 3) DM.mult = m; return DM.mult; },
-      bone: function (on, range) { BE.on = on ? 1 : 0; if (typeof range === 'number') BE.range = range; if (!on) beClear(); return { on: BE.on, range: BE.range }; }
+      bone: function (on, range) { BE.on = on ? 1 : 0; if (typeof range === 'number') BE.range = range; if (!on) beClear(); return { on: BE.on, range: BE.range }; },
+      chams: function (on, color) { CHAMS.on = on ? 1 : 0; if (color) CHAMS.color = color; CHAMS.last = 0; var g = G || game(); if (g) { try { chamsApply(g); } catch (e) {} } return { on: CHAMS.on, color: CHAMS.color }; },
+      chamsColor: function (c) { if (c) CHAMS.color = c; CHAMS.last = 0; var g = G || game(); if (g) { try { chamsApply(g); } catch (e) {} } return CHAMS.color; }
     };
 
     var QC_API = {
@@ -2773,8 +2908,9 @@
           noFall: FL.noFall, infNade: FL.infNade, infNadeMax: FL.infNadeMax,
           silentNade: SN.on, silentNadeSide: SN.side, silentNadeMode: SN.mode,
           silentNadeTarget: SN.targetName, silentNadeBypass: SNB.on, espName: E.nameOn,
+          chams: CHAMS.on, chamsColor: CHAMS.color,
           quickChange: QC.on, quickChangeFast: QC.fast,
-          perf: PERF.on, perfLevel: PERF.level,
+          perf: PERF.on, perfLevel: PERF.level, antiBan: P.antiBan,
           saHead: SA_HEAD.bot ? { x: +SA_HEAD.x.toFixed(2), y: +SA_HEAD.y.toFixed(2), z: +SA_HEAD.z.toFixed(2), name: SA_HEAD.bot.name, hp: SA_HEAD.bot.hp } : null
         };
       }
@@ -2791,8 +2927,7 @@
         if (v) Object.defineProperty(W, k, { configurable: false, enumerable: false, get: function () { return v; } });
       } catch (e) {}
     });
-
-    /* --------------------------------------------------------------------------
+/* --------------------------------------------------------------------------
        2.13 SETTINGS PERSISTENCE (CLEAN V6)
        -------------------------------------------------------------------------- */
     var SETTINGS_KEY = 'vanguard_settings_v6';
@@ -2818,13 +2953,14 @@
           lob: SL.on, respawn: xs.respawn, radar: xs.radar, hpo: xs.hpo, tracer: xs.tracer,
           noFlash: xs.noFlash, noSmoke: xs.noSmoke,
           wallbang: xs.wallbang, infAmmo: xs.infAmmo, noRecoil: xs.noRecoil,
-          godmode: xs.godmode, noclip: xs.noclip, antiKick: xs.antiKick,
+          godmode: xs.godmode, noclip: xs.noclip, antiKick: xs.antiKick, antiBan: P.antiBan,
           smoothFire: xs.smoothFire, infNade: xs.infNade, infNadeMax: xs.infNadeMax,
           silentNade: SN.on, silentNadeSide: SN.side, silentNadeMode: SN.mode,
           silentNadeTarget: SN.targetName, silentNadeBypass: xs.silentNadeBypass,
           silentNadeHoming: SN.homing, silentNadeLOS: SN.requireLOS,
           quickChange: QC.on, quickChangeFast: QC.fast,
           esp: E.on, espName: xs.espName, dmgMult: DM.mult,
+          chams: CHAMS.on, chamsColor: CHAMS.color,
           perf: PERF.on, perfLevel: PERF.level
         };
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
@@ -2888,6 +3024,7 @@
         if (d.godmode != null) PBX_API.godmode(d.godmode);
         if (d.noclip != null) PBX_API.noclip(d.noclip);
         if (d.antiKick != null) PBX_API.antiKick(d.antiKick);
+        if (d.antiBan != null) PB_API.antiBan(d.antiBan);
         if (d.smoothFire != null) PBX_API.smoothFire(d.smoothFire);
         if (d.infNade != null) PBX_API.infNade(d.infNade);
         if (d.infNadeMax > 0) PBX_API.infNadeMax(d.infNadeMax);
@@ -2906,6 +3043,7 @@
         if (d.esp != null) d.esp ? VIS_API.on() : VIS_API.off();
         if (d.espName != null) VIS_API.name(d.espName);
         if (d.dmgMult >= 1) VIS_API.dmg(d.dmgMult);
+        if (d.chams != null) VIS_API.chams(d.chams, d.chamsColor);
 
         if (d.perf != null) PBX_API.perf(d.perf);
         if (d.perfLevel >= 1 && d.perfLevel <= 3) PBX_API.perfLevel(d.perfLevel);
@@ -2921,8 +3059,7 @@
     addEventListener('beforeunload', saveSettings);
     document.addEventListener('visibilitychange', function () { if (document.hidden) saveSettings(); });
     setInterval(saveSettings, 5000);
-
-    /* ============================================================================
+/* ============================================================================
        3. UI SYSTEM (CYBER CYAN THEME & FULL DRAGGABLE PANEL)
        ============================================================================ */
     function mountUI() {
@@ -3194,8 +3331,7 @@
         b.addEventListener('click', function () { fn(); scheduleSave(); });
         return b;
       }
-
-      // TAB 1: HARD-LOCK AIMBOT & SILENT AIM POV
+// TAB 1: HARD-LOCK AIMBOT & SILENT AIM POV
       (function () {
         var pg = pages.aim;
         pg.appendChild(sec('Hyperion Hard-Lock Aimbot', 'fa-crosshairs'));
@@ -3293,6 +3429,23 @@
         r6.appendChild(sw(function () { return RD.on; }, function (v) { PBX_API.radar(v); }));
         pg.appendChild(r6);
 
+        /* ESP CHAMS */
+        var rCh = row('ESP Chams', 'Warnai model musuh tembus tembok');
+        rCh.appendChild(sw(function () { return CHAMS.on; }, function (v) { VIS_API.chams(v); }));
+        pg.appendChild(rCh);
+
+        pg.appendChild(select('Warna Chams',
+          [
+            { v: '#00ffff', t: 'Cyan Neon' },
+            { v: '#ff2a55', t: 'Merah Crimson' },
+            { v: '#10b981', t: 'Hijau Emerald' },
+            { v: '#facc15', t: 'Kuning Gold' },
+            { v: '#a855f7', t: 'Ungu Violet' },
+            { v: '#ffffff', t: 'Putih' }
+          ],
+          function () { return CHAMS.color; },
+          function (v) { VIS_API.chamsColor(v); }));
+
         pg.appendChild(sec('Anti Flash & Smoke', 'fa-sun'));
         var rFlash = row('Anti Flashbang', 'Kebal layar putih flashbang');
         rFlash.appendChild(sw(function () { return FL.noFlash; }, function (v) { PBX_API.noFlash(v); }));
@@ -3308,8 +3461,7 @@
           function (v) { VIS_API.dmg(v); },
           function (v) { return v.toFixed(1) + 'x'; }));
       })();
-
-      (function () {
+(function () {
         var pg = pages.weapon;
         pg.appendChild(sec('Fire', 'fa-gun'));
         var r1 = row('Wallbang', 'Tembus dinding');
@@ -3453,8 +3605,7 @@
         targetWrap.appendChild(targetSel);
         pg.appendChild(targetWrap);
       })();
-
-      (function () {
+(function () {
         var pg = pages.misc;
         pg.appendChild(sec('Survival', 'fa-shield'));
         var r1 = row('Godmode', 'Kebal damage');
@@ -3472,6 +3623,10 @@
         var r4 = row('Anti Kick', 'Cegah kick dari server');
         r4.appendChild(sw(function () { return FL.antiKick; }, function (v) { PBX_API.antiKick(v); }));
         pg.appendChild(r4);
+
+        var rAB = row('Anti Ban', 'Blok AC-shot, clamp dmg, samarkan fingerprint');
+        rAB.appendChild(sw(function () { return P.antiBan; }, function (v) { PBX_API.antiBan(v); }));
+        pg.appendChild(rAB);
 
         var r5 = row('Auto Respawn', 'Respawn otomatis');
         r5.appendChild(sw(function () { return IR.on; }, function (v) { PBX_API.respawn(v); }));
