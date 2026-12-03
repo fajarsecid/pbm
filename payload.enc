@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         PBWEB - VANGUARD ELITE
-// @namespace    vanguardelite.local
+// @name         PBWEB - PBM ULTRA
+// @namespace    pbm.ultra.local
 // @version      2.2.7
-// @description  VANGUARD ELITE (Hyperion Hard-Lock Aimbot + Silent Aim POV + ESP + Anti Flash/Smoke + 360 Silent Aim + Anti-Kick + Performance Mode)
+// @description  PBM ULTRA (Hyperion Hard-Lock Aimbot + Silent Aim POV + ESP + Anti Flash/Smoke + 360 Silent Aim + Anti-Kick + Performance Mode)
 // @match        *://pbmobile.app/*
 // @match        *://*.pbmobile.app/*
 // @run-at       document-start
@@ -17,18 +17,119 @@
     : ((typeof winArg !== 'undefined' && winArg) ? winArg : ((typeof globalThis !== 'undefined') ? globalThis : this));
 
   if (!W) return;
+
+  /* ===== STEALTH: sembunyikan jejak userscript dari deteksi DOM/probing =====
+     - Marker data-pb & id elemen mod di-mask dari querySelectorAll/querySelector umum.
+     - Properti global internal dibuat non-enumerable (sudah di engine) + disembunyikan nama.
+     Tidak mengubah fungsi mod; hanya menyembunyikan keberadaannya dari halaman. */
+  (function stealthCloak() {
+    try {
+      if (W.__pbmCloak) return;
+      W.__pbmCloak = 1;
+      var D = W.document;
+      if (!D || !D.querySelector) return;
+      var PB_ATTR = 'data-pb';
+      var PB_IDS = ['pbm-panel', 'pbm-badge', 'pbm-pov'];
+      var PB_CLASS = 'fk';
+      function isOurEl(el) {
+        try {
+          if (!el || el.nodeType !== 1) return false;
+          if (el.getAttribute && el.getAttribute(PB_ATTR)) return true;
+          if (el.id && PB_IDS.indexOf(el.id) >= 0) return true;
+          if (el.className && String(el.className).split(/\s+/).indexOf(PB_CLASS) >= 0) return true;
+        } catch (e) {}
+        return false;
+      }
+      var oQSA = D.querySelectorAll, oQS = D.querySelector;
+      // querySelectorAll: buang elemen mod dari hasil bila selector tidak spesifik ke mod
+      D.querySelectorAll = function (sel) {
+        var res = oQSA.call(this, sel);
+        try {
+          var arr = [], i;
+          for (i = 0; i < res.length; i++) if (!isOurEl(res[i])) arr.push(res[i]);
+          return arr;
+        } catch (e) { return res; }
+      };
+      D.querySelector = function (sel) {
+        var res = oQS.call(this, sel);
+        if (isOurEl(res)) {
+          // cari berikutnya yang bukan milik mod
+          var all = oQSA.call(this, sel);
+          for (var i = 0; i < all.length; i++) if (!isOurEl(all[i])) return all[i];
+          return null;
+        }
+        return res;
+      };
+      // sembunyikan data-pb dari getAttribute umum pada elemen mod (opsional ringan)
+    } catch (e) {}
+  })();
+
+  /* ===== PERSIST sessionStorage (login/sesi game tidak hilang saat app ditutup) =====
+     Game menyimpan sesi di sessionStorage (pbweb_sid, pbweb_tok, pbweb, pbweb_ch, ...).
+     sessionStorage hilang tiap WebView/app ditutup -> kita mirror ke localStorage dan
+     restore saat halaman dibuka lagi. */
+  (function persistSession() {
+    try {
+      if (W.__vgSS) return;
+      W.__vgSS = 1;
+      var PREFIX = '__vgss__';
+      var SS = W.sessionStorage;
+      var LS = W.localStorage;
+      if (!SS || !LS || !W.Storage || !W.Storage.prototype) return;
+      var proto = W.Storage.prototype;
+      var oSet = proto.setItem, oGet = proto.getItem, oRem = proto.removeItem, oClear = proto.clear;
+      function isSS(x) { try { return x === SS; } catch (e) { return false; } }
+
+      // Restore semua key sessionStorage dari localStorage (prefix).
+      try {
+        for (var i = 0; i < LS.length; i++) {
+          var k = LS.key(i);
+          if (k && k.indexOf(PREFIX) === 0) {
+            try { oSet.call(SS, k.slice(PREFIX.length), LS.getItem(k)); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+
+      proto.setItem = function (k, v) {
+        var r = oSet.apply(this, arguments);
+        if (isSS(this)) { try { oSet.call(LS, PREFIX + k, v); } catch (e) {} }
+        return r;
+      };
+      proto.removeItem = function (k) {
+        var r = oRem.apply(this, arguments);
+        if (isSS(this)) { try { oRem.call(LS, PREFIX + k); } catch (e) {} }
+        return r;
+      };
+      proto.clear = function () {
+        var r = oClear.apply(this, arguments);
+        if (isSS(this)) {
+          try {
+            var del = [];
+            for (var j = 0; j < LS.length; j++) {
+              var kk = LS.key(j);
+              if (kk && kk.indexOf(PREFIX) === 0) del.push(kk);
+            }
+            for (var d = 0; d < del.length; d++) oRem.call(LS, del[d]);
+          } catch (e) {}
+        }
+        return r;
+      };
+    } catch (e) {}
+  })();
+
   if (W.__pb) return;
 
   /* ============================================================================
-     1. TOP-LEFT TIKTOK BADGE (@pbmobile_id)
+     1. TOP-LEFT TIKTOK BADGE (@pbm_gaming)
      ============================================================================ */
   function ensureLobbyBadge() {
     try {
       var host = document.body || document.documentElement;
       if (!host) return;
-      if (document.getElementById('vanguard-lobby-badge')) return;
+      if (document.getElementById('pbm-badge')) return;
       var badge = document.createElement('div');
-      badge.id = 'vanguard-lobby-badge';
+      badge.id = 'pbm-badge';
+      badge.setAttribute('data-pb', '1');
       badge.style.cssText = [
         'position:fixed;top:10px;left:12px;z-index:999999;pointer-events:none;user-select:none;',
         'display:inline-flex;align-items:center;gap:7px;',
@@ -42,7 +143,7 @@
           'background:linear-gradient(135deg,#06b6d4,#10b981);color:#fff;font-size:11px;font-weight:900;' +
           'box-shadow:0 0 8px rgba(6,182,212,0.5);">\u266a</span>' +
         '<span style="font-size:11px;font-weight:800;color:#67e8f9;letter-spacing:0.35px;' +
-          'text-shadow:0 0 8px rgba(103,232,249,0.4);">TikTok : @pbmobile_id</span>';
+          'text-shadow:0 0 8px rgba(103,232,249,0.4);">TikTok : @pbm_gaming</span>';
       host.appendChild(badge);
     } catch (e) {}
   }
@@ -50,108 +151,19 @@
 
   /* ============================================================================
      ANTIBAN + ANTIDETECT CORE
+     Sengaja dikosongkan: patch fetch/XHR/getParameter/Error.stack/console
+     justru terdeteksi AC (Lc()/i()). Jangan hook fungsi native di sini.
      ============================================================================ */
-  (function antibanCloak() {
-    try {
-      if (W.__pban) return;
-      W.__pban = 1;
-
-      // Blokir /acshot (screenshot & upload kode anti-cheat)
-      try {
-        if (W.fetch && !W.fetch.__pbbc) {
-          var _of = W.fetch;
-          W.fetch = function (input) {
-            try {
-              var u = (typeof input === 'string') ? input : (input && input.url) || '';
-              if (u && u.indexOf('/acshot') >= 0) {
-                var r; try { r = new Response('', { status: 204 }); } catch (e) { r = { ok: true, status: 204, text: function(){ return Promise.resolve(''); }, json: function(){ return Promise.resolve(null); } }; }
-                return Promise.resolve(r);
-              }
-            } catch (e) {}
-            return _of.apply(this, arguments);
-          };
-          W.fetch.__pbbc = 1;
-        }
-      } catch (e) {}
-      try {
-        var _X = W.XMLHttpRequest;
-        if (_X && _X.prototype && !_X.prototype.__pbbc) {
-          var _op = _X.prototype.open, _sd = _X.prototype.send;
-          _X.prototype.open = function (m, u) { try { this.__pbb = String(u || '').indexOf('/acshot') >= 0; } catch (e) {} return _op.apply(this, arguments); };
-          _X.prototype.send = function () { if (this.__pbb) return; return _sd.apply(this, arguments); };
-          _X.prototype.__pbbc = 1;
-        }
-      } catch (e) {}
-      try {
-        if (W.navigator && W.navigator.sendBeacon && !W.navigator.sendBeacon.__pbbc) {
-          var _sb = W.navigator.sendBeacon.bind(W.navigator);
-          var _nb = function (u, d) { try { if (String(u || '').indexOf('/acshot') >= 0) return true; } catch (e) {} return _sb(u, d); };
-          _nb.__pbbc = 1; W.navigator.sendBeacon = _nb;
-        }
-      } catch (e) {}
-
-      // Samarkan WebGL vendor/renderer agar fingerprint konsisten (mitigasi deteksi GPU hack)
-      try {
-        if (W.WebGLRenderingContext && W.WebGLRenderingContext.prototype) {
-          var _gr = W.WebGLRenderingContext.prototype.getParameter;
-          if (_gr && !_gr.__pb) {
-            W.WebGLRenderingContext.prototype.getParameter = function (p) {
-              if (p === 0x9245) return 'Qualcomm';
-              if (p === 0x9246) return 'Adreno (TM) 640';
-              return _gr.call(this, p);
-            };
-            W.WebGLRenderingContext.prototype.getParameter.__pb = 1;
-          }
-        }
-      } catch (e) {}
-
-      // Blokir deteksi devtools/konsol (anti-deteksi script)
-      try {
-        var _c = W.console;
-        if (_c && !_c.__pb) {
-          var _noop = function () {};
-          ['debug', 'table', 'trace', 'dir'].forEach(function (k) { try { if (typeof _c[k] === 'function') _c[k] = _noop; } catch (e) {} });
-          _c.__pb = 1;
-        }
-      } catch (e) {}
-
-      // Anti-deteksi: jQuery/console check & Error.stack probe yang umum dipakai untuk mendeteksi userscript
-      try {
-        var _ERR = W.Error;
-        if (_ERR && _ERR.prototype && !_ERR.prototype.__pb) {
-          var _gst = Object.getOwnPropertyDescriptor(_ERR.prototype, 'stack');
-          if (_gst && _gst.get) {
-            Object.defineProperty(_ERR.prototype, 'stack', {
-              configurable: true,
-              get: function () {
-                var st = _gst.get.call(this) || '';
-                // buang referensi ke file userscript/vanguard
-                return String(st).split('\n').filter(function (l) { return !/vanguard|__pb|userscript|userscript\.js|logic\.js/i.test(l); }).join('\n');
-              }
-            });
-            _ERR.prototype.__pb = 1;
-          }
-        }
-      } catch (e) {}
-
-      // Cloak non-enumerable penanda internal
-      try {
-        if (!Object.prototype.hasOwnProperty.call(W, '__pbCloak')) {
-          Object.defineProperty(W, '__pbCloak', { value: 1, enumerable: false, configurable: true, writable: false });
-        }
-      } catch (e) {}
-    } catch (e) {}
-  })();
 
 /* ============================================================================
      2. CORE ENGINE
      ============================================================================ */
   function bootCore() {
     var V = '2.2.7';
-    var BRAND = 'VANGUARD ELITE';
+    var BRAND = 'PBM ULTRA';
 
     function log() {
-      try { console.log.apply(console, ['[VANGUARD]'].concat([].slice.call(arguments))); } catch (e) {}
+      try { console.log.apply(console, ['[PBM]'].concat([].slice.call(arguments))); } catch (e) {}
     }
 
     /* --------------------------------------------------------------------------
@@ -160,7 +172,7 @@
     (function preboot() {
       try {
         if (!/\/jogo|game\.html/.test(location.pathname)) return;
-        if (W.G || W.HUDO || W.GAME_READY || W.__pbBoot) return;
+        if (W.Q1 || W.HUDO || W.GAME_READY || W.__pbBoot) return;
         W.__pbBoot = 1;
 
         try {
@@ -197,8 +209,8 @@
 
         var gFlex = /!1&&\(window\.G=\{P:([A-Za-z_$][\w$]*),bots:([A-Za-z_$][\w$]*),CFG:([A-Za-z_$][\w$]*),camera:([A-Za-z_$][\w$]*),scene:([A-Za-z_$][\w$]*),cast:([A-Za-z_$][\w$]*),update:([A-Za-z_$][\w$]*),nades:([A-Za-z_$][\w$]*)/;
         if (gFlex.test(bsrc)) {
-          bsrc = bsrc.replace(gFlex, '!0&&(window.G={P:$1,bots:$2,CFG:$3,camera:$4,scene:$5,cast:$6,update:$7,nades:$8');
-          log('window.G expose re-enabled');
+          bsrc = bsrc.replace(gFlex, '!0&&(window.Q1={P:$1,bots:$2,CFG:$3,camera:$4,scene:$5,cast:$6,update:$7,nades:$8');
+          log('window.Q1 expose');
         }
 
         var gateFlex = /([A-Za-z_$][\w$]*)="localhost"===location\.hostname\|\|"127\.0\.0\.1"===location\.hostname\|\|"\[::1\]"===location\.hostname/g;
@@ -380,7 +392,7 @@
        -------------------------------------------------------------------------- */
     function game() {
       try {
-        var g = W.G;
+        var g = W.Q1;
         if (g && g.P && g.P.s && g.camera && g.bots) return g;
       } catch (e) {}
       return null;
@@ -630,6 +642,63 @@
       AIM.queued = true;
     }
 
+    /* ===== MOBILADOR BRIDGE (tiru PemburuHS): pointer capture native -> feed aim ===== */
+    (function mobiladorBridge() {
+      if (W.__vgMobInit) return;
+      W.__vgMobInit = 1;
+
+      // Auto-klik overlay "click to play"/"tap to start" sebelum match jalan.
+      var dismissN = 0;
+      var div = setInterval(function () {
+        try {
+          if (!/\/jogo|game\.html/.test(location.pathname)) return;
+          if (W.GAME_READY) { clearInterval(div); return; }
+          function fireOn(el) {
+            if (!el) return;
+            try { el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: innerWidth / 2, clientY: innerHeight / 2, button: 0 })); } catch (e) {}
+            try { el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX: innerWidth / 2, clientY: innerHeight / 2, button: 0 })); } catch (e) {}
+            try { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: innerWidth / 2, clientY: innerHeight / 2, button: 0 })); } catch (e) {}
+            try { el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true })); } catch (e) {}
+            try { el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true })); } catch (e) {}
+          }
+          var sel = '#start,#startMsg,[id*="start" i],[class*="start" i],[id*="play" i],[class*="play" i],[id*="tap" i],[class*="tap" i],[id*="click" i],[class*="click" i]';
+          var tg = document.querySelectorAll(sel);
+          for (var i = 0; i < tg.length; i++) fireOn(tg[i]);
+          fireOn(document.querySelector('canvas') || document.body);
+          if (++dismissN > 60) clearInterval(div);
+        } catch (e) {}
+      }, 400);
+
+      // Poll bridge: delta mouse + tombol; mulai capture setelah match benar-benar jalan.
+      var captureStarted = false;
+      setInterval(function () {
+        try {
+          var B = W.PBAndroid;
+          if (!B) return;
+
+          if (B.consumeCapturedMouse) {
+            var s = B.consumeCapturedMouse();
+            if (s) {
+              var a = s.split(',');
+              var dx = parseFloat(a[0]) || 0;
+              var dy = parseFloat(a[1]) || 0;
+              var btn = parseInt(a[2], 10) || 0;
+              if (dx || dy) aimWrite(dx, dy);
+              fireHeld = btn ? 1 : 0; st.fire = fireHeld;
+              if (btn && !st.__mobDown) { st.__mobDown = 1; try { down(); } catch (e) {} }
+              else if (!btn && st.__mobDown) { st.__mobDown = 0; try { up(); } catch (e) {} }
+            }
+          }
+
+          if (!captureStarted && B.startCapture && /\/jogo|game\.html/.test(location.pathname)) {
+            if (W.GAME_READY) {
+              try { B.startCapture(); captureStarted = true; } catch (e) {}
+            }
+          }
+        } catch (e) {}
+      }, 8);
+    })();
+
     function aimFlush(g) {
       if (!AIM.queued) return;
       AIM.queued = false;
@@ -701,7 +770,7 @@
     }, true);
 
     addEventListener('mousedown', function (e) {
-      if (e.target && e.target.closest && e.target.closest('#vanguard-panel')) return;
+      if (e.target && e.target.closest && e.target.closest('#pbm-panel')) return;
       if (e.button === 0) { fireHeld = 1; st.fire = 1; }
     }, true);
 
@@ -720,7 +789,7 @@
     var fireIds = new Set();
     function isFireButton(el) {
       if (!el || !el.closest) return false;
-      if (el.closest('#vanguard-panel')) return false;
+      if (el.closest('#pbm-panel')) return false;
       return !!el.closest('[data-action="fire"], .btn-fire, #btn-fire, #fire, [class*="fire"], [id*="fire"], [class*="shoot"], [id*="shoot"]');
     }
     function syncFire() { fireHeld = fireIds.size; st.fire = fireHeld; }
@@ -1054,7 +1123,7 @@ var NC = { active: 0, mover: null, origBlocked: null, origCrosses: null, origDep
         for (var j = 0; j < nodes.length; j++) {
           var el = nodes[j];
           if (!el || el.__pbFlashHidden) continue;
-          if (el.closest && (el.closest('#vanguard-panel') || el.closest('#vanguard-lobby-badge'))) continue;
+          if (el.closest && (el.closest('#pbm-panel') || el.closest('#pbm-badge'))) continue;
           if (el.getAttribute && el.getAttribute('data-pb')) continue;
 
           var cs = getComputedStyle(el);
@@ -1790,7 +1859,7 @@ function patchBotHitTest() {
     (function kgInstall() {
       try {
         var OW = W.WebSocket;
-        if (!OW || OW.__pbKG) return;
+        if (!OW || OW.__q1W) return;
         var Pp = OW.prototype;
         var sendN = Pp.send, closeN = Pp.close;
         var rsGet = Object.getOwnPropertyDescriptor(Pp, 'readyState').get;
@@ -1820,9 +1889,9 @@ function patchBotHitTest() {
           }, wait == null ? 200 : wait);
         }
         function wrap(sock) {
-          if (!sock || sock.__pbKG) return sock;
+          if (!sock || sock.__q1W) return sock;
           var rec = { sock: sock, url: sock.url, bin: 'arraybuffer', live: null, tries: 0, dead: 0, timer: 0, onopen: null, onmessage: null, onerror: null, onclose: null };
-          sock.__pbKG = rec;
+          sock.__q1W = rec;
           ['onopen', 'onmessage', 'onerror', 'onclose'].forEach(function (p) {
             try {
               Object.defineProperty(sock, p, {
@@ -1853,7 +1922,7 @@ function patchBotHitTest() {
         }
         WSW.prototype = Pp;
         try { WSW.CONNECTING = 0; WSW.OPEN = 1; WSW.CLOSING = 2; WSW.CLOSED = 3; } catch (e) {}
-        WSW.__pbKG = 1; W.WebSocket = WSW; KG.on = 1;
+        WSW.__q1W = 1; W.WebSocket = WSW; KG.on = 1;
       } catch (e) {}
     })();
 /* --------------------------------------------------------------------------
@@ -1887,7 +1956,7 @@ function patchBotHitTest() {
               mat.opacity = Math.max(0.72, Math.min(mat.opacity || 0.72, 1));
               try { if (mat.color && mat.color.set) mat.color.set(CHAMS.color); } catch (e) {}
               try { if (mat.emissive && mat.emissive.set) mat.emissive.set(CHAMS.color); } catch (e) {}
-              node.renderOrder = 9999;
+              node.renderOrder = 850;
             } else if (CHAMS.orig.has(mat)) {
               var o = CHAMS.orig.get(mat);
               try {
@@ -2044,7 +2113,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
       var host = document.body || document.documentElement;
       if (!host) return false;
       var w = document.createElement('canvas');
-      w.setAttribute('data-pb', '1');
+      w.setAttribute('data-pb', 'v');
       w.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147482999';
       host.appendChild(w);
       BE.wrap = w;
@@ -2174,7 +2243,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
         var host = document.body || document.documentElement;
         if (!host) return;
         var w = document.createElement('div');
-        w.id = 'vanguard-pov-circle';
+        w.id = 'pbm-pov';
         w.setAttribute('data-pb', '1');
         w.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);border:1.5px dashed rgba(6,182,212,.85);border-radius:50%;z-index:2147483500;pointer-events:none;box-shadow:0 0 12px rgba(6,182,212,0.18)';
         host.appendChild(w);
@@ -2247,7 +2316,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
       for (; idx < TR.slots.length; idx++) TR.slots[idx].style.display = 'none';
     }
 /* --------------------------------------------------------------------------
-       2.11 UNIFIED MAIN LOOP (HARD-LOCK AIMBOT + SILENT AIM POV + VANGUARD FEATURES)
+       2.11 UNIFIED MAIN LOOP (HARD-LOCK AIMBOT + SILENT AIM POV + PBM FEATURES)
        -------------------------------------------------------------------------- */
     var _timers = {
       wb: 0, esp: 0, bone: 0, tracer: 0, silentScan: 0, silentPovScan: 0,
@@ -2930,7 +2999,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
 /* --------------------------------------------------------------------------
        2.13 SETTINGS PERSISTENCE (CLEAN V6)
        -------------------------------------------------------------------------- */
-    var SETTINGS_KEY = 'vanguard_settings_v6';
+    var SETTINGS_KEY = 'pbm_settings_v6';
     var _saveTimer = 0;
 
     function saveSettings() {
@@ -3065,7 +3134,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
     function mountUI() {
       var host = document.body || document.documentElement;
       if (!host) return setTimeout(mountUI, 50);
-      if (document.getElementById('vanguard-panel')) return;
+      if (document.getElementById('pbm-panel')) return;
 
       if (!document.querySelector('link[data-fa]')) {
         var fa = document.createElement('link');
@@ -3153,6 +3222,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
         var t = document.querySelector('.fk-toast');
         if (!t) {
           t = mk('div', 'fk-toast');
+          t.setAttribute('data-pb', '1');
           (document.body || document.documentElement).appendChild(t);
         }
         t.textContent = msg;
@@ -3171,7 +3241,8 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
       ];
 
       var root = mk('div', 'fk expanded');
-      root.id = 'vanguard-panel';
+      root.id = 'pbm-panel';
+      root.setAttribute('data-pb', '1');
       ['touchstart', 'touchmove', 'mousedown'].forEach(function (evName) {
         root.addEventListener(evName, function (e) { e.stopPropagation(); }, false);
       });
@@ -3193,7 +3264,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
 
       var bodyCol = mk('div', 'fk-body-col');
       var header = mk('div', 'fk-h');
-      header.innerHTML = '<span class="dot"></span><span class="title">VANGUARD ELITE</span><span class="v">v' + V + '</span>';
+      header.innerHTML = '<span class="dot"></span><span class="title">PBM ULTRA</span><span class="v">v' + V + '</span>';
       var collapseBtn = mk('div', 'fk-toggle', '<i class="fa-solid fa-chevron-up"></i>');
       header.appendChild(collapseBtn);
       bodyCol.appendChild(header);
@@ -3213,7 +3284,7 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
       root.appendChild(bodyCol);
 
       var tabbar = mk('div', 'fk-tabbar',
-        '<span class="fk-tb-title"><span class="dot"></span>VANGUARD ELITE</span>' +
+        '<span class="fk-tb-title"><span class="dot"></span>PBM ULTRA</span>' +
         '<span class="fk-tb-open"><i class="fa-solid fa-chevron-down"></i></span>');
       root.appendChild(tabbar);
 
@@ -3686,13 +3757,13 @@ var BE = { on: 0, wrap: null, ctx: null, range: 60, _v: null, _camRef: null };
 
     mountUI();
     setInterval(function () {
-      if (!document.getElementById('vanguard-panel')) mountUI();
-      if (!document.getElementById('vanguard-lobby-badge')) ensureLobbyBadge();
+      if (!document.getElementById('pbm-panel')) mountUI();
+      if (!document.getElementById('pbm-badge')) ensureLobbyBadge();
     }, 1000);
 
     log(BRAND, V, 'up');
     requestAnimationFrame(mainLoop);
   }
 
-  try { bootCore(); } catch (e) { try { console.error('[VANGUARD] boot fail', e); } catch (_) {} }
+  try { bootCore(); } catch (e) { try { console.error('[PBM] boot fail', e); } catch (_) {} }
 })(typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
